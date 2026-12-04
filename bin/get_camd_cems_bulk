@@ -1,6 +1,17 @@
-#!/usr/bin/env python
+#!/work/EMIS/python/miniforge3/envs/cemconvert/bin/python3.13
 # Download the annual state CEMS emissions from the CAMD bulk emissions download area
 #  Reformat for input into cemconvert
+# This version of the code has been modified by Christine Allen (5 Feb 2026) with the following changes:
+# 1) Instead of reading the state files directly off the web and feeding into
+#    a dataframe, we download the file to disk first (because sometimes
+#    partial downloads happen, producing an error ("Error tokenizing data. C error: EOF inside string starting at row")
+#    and we don't want to have to redownload all of the data every time we run the script) 
+# 2) If a state doesn't have data for this year, skip it gracefully instead
+#    of triggering an error. (Because states like AK and DC have data in some 
+#    years and not other years)
+# 3) Combine the states together in a more efficient way (list of dataframes instead of appending-as-we-go)
+# 4) Updated the default list of states to include AK, DC, HI, PR
+# Updated this on 4 Dec 2026 to include Github commit faf6417 (19 Nov 2026)
 
 import time
 import pandas as pd
@@ -22,16 +33,25 @@ def main():
     cems = CEMS()
     bulkfiles = get_bulk_files({'api_key': API_KEY})
     states = get_states(opts.states)
-    anndf = pd.DataFrame()
+    df_list = []
     for st in states:
         fn = f'emissions-hourly-{year}-{st}.csv'
-        s3path = bulkfiles.loc[bulkfiles['filename'] == fn, 's3Path'].values[0]
-        url = camd_url + '/' + s3path
-        print(st.upper(), flush=True)
-        df = download_state(url, cems.dtype)
-        anndf = pd.concat((anndf, df))
-        # 2 second timeout between requests
-        time.sleep(2)
+        outfile = os.path.join(opts.output_path.strip(), fn)
+        if os.path.exists(outfile):
+            print(f'File already exists, skipping: {st.upper()}', flush=True)
+        else:
+            s3path_values = bulkfiles.loc[bulkfiles['filename'] == fn, 's3Path']
+            if s3path_values.empty:
+                print(f'Skipping {st.upper()} because no data exists for this state')
+                continue
+            s3path = bulkfiles.loc[bulkfiles['filename'] == fn, 's3Path'].values[0]
+            url = camd_url + '/' + s3path
+            print(f'Downloading {st.upper()}', flush=True)
+            download_state(url, outfile)
+            # 2 second timeout between requests
+            time.sleep(2)
+        df_list.append(pd.read_csv(outfile, dtype=cems.dtype))
+    anndf = pd.concat(df_list, ignore_index=True)
     anndf['mon'] = anndf['Date'].str.split('-').str[1].astype(int)
     mons = ('jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec')
     for mon, monname in enumerate(mons):
@@ -53,17 +73,18 @@ def get_bulk_files(params):
     df = pd.DataFrame(jsonread)
     return df
 
-def download_state(url, dtype):
+def download_state(url, outfile):
     '''
     Run the request to try to download the annual state file
     '''
     req = requests.get(url)
     if req.status_code == 200:
-        df = pd.read_csv(io.StringIO(req.content.decode('utf-8')), dtype=dtype)
+        with open(outfile, 'wb') as f:
+            for chunk in req.iter_content(chunk_size=1024 * 1024):
+                if chunk:
+                    f.write(chunk)
     else:
         raise ValueError('\tStatus code: %s' %req.status_code)
-    print('\tRecords: %s' %(len(df)), flush=True)
-    return df
 
 def get_opts():
     '''
@@ -91,9 +112,9 @@ def get_states(stlist):
     if stlist:
         states = [st.strip() for st in stlist.strip().lower().split(',')]
     else:
-        states = ['ak','al','ar','az','ca','co','ct','de','fl','ga','hi','ia','id','il','in','ks',
+        states = ['ak','al','ar','az','ca','co','ct','dc','de','fl','ga','hi','ia','id','il','in','ks',
          'ky','la','ma','md','me','mi','mn','mo','ms','mt','nc','nd','ne','nh','nj','nm','nv','ny',
-         'oh','ok','or','pa','ri','sc','sd','tn','tx','ut','va','vt','wa','wi','wv','wy']
+         'oh','ok','or','pa','pr','ri','sc','sd','tn','tx','ut','va','vt','wa','wi','wv','wy']
     return states
 
 class CEMS:
