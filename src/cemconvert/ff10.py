@@ -157,7 +157,7 @@ class FF10:
         df = df.groupby(self.id_cols+['month','poll'], as_index=False).sum()
         df['month'] = df['month'].apply(lambda x: self.month_vals[x-1])
         df = pd.pivot_table(df, columns='month', values='daytot', index=self.id_cols+['poll',], 
-          aggfunc=np.sum, fill_value=0).reset_index()
+          aggfunc='sum', fill_value=0).reset_index()
         for col in self.month_vals:
             if col not in list(df.columns):
                 df[col] = None

@@ -32,7 +32,8 @@ class TZ:
         df = df.merge(self.tbl, on=['oris_facility_code','oris_boiler_id'], how='left')
         for lst_offset in list(df.lst_offset.drop_duplicates()):
             idx = df.lst_offset == lst_offset
-            df.loc[idx, 'date'] = df.loc[idx, 'date'] - pd.Timedelta(lst_offset, 'h')
+            if idx.any():
+                df.loc[idx, 'date'] = df.loc[idx, 'date'] - pd.Timedelta(lst_offset, 'h')
         df.drop(['tzname','lst_offset'], axis=1, inplace=True)
         # Shift the date format back to df from object (date - timedelta)
         df['date'] = pd.to_datetime(df.date)

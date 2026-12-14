@@ -27,7 +27,8 @@ class CEM:
         self.valcols = ['GLOAD','SLOAD','HTINPUT','SO2','CO2','NOX','OPTIME']#,'SO2MEAS','NOXMEAS','CO2MEAS']
         # Measurement names to integer codes
         self.measxref = {'Measured': 1, 'Calculated': 2, 'Substitute': 3,
-          'Measured and Substitute': 4, 'LME': 5, 'Other': 6}
+          'Measured and Substitute': 4, 'LME': 5, 'Other': 6,
+	  "MEASURE": 1, "CALC": 2, "SUB": 3, "MEASSUB": 4, "OTHER": 6}
         # Old CEM columns
         self.oldcem = ['oris_facility_code','oris_boiler_id','date','hour','NOX','SO2','noxrate',
          'OPTIME','GLOAD','SLOAD','HTINPUT','htinputmeas','SO2MEAS','NOXMEAS','noxrmeasure','flow']
@@ -41,7 +42,10 @@ class CEM:
         Set the measurement string to an integer for cemcorrect
         '''
         for col in ['SO2MEAS','NOXMEAS','CO2MEAS','noxrmeasure','HIMEAS']:
-            df[col] = df[col].replace(to_replace=self.measxref).fillna(0).astype(int)
+            unknown = set(df[col].dropna().unique()) - set(self.measxref.keys()) # check for values of these columns missing from the mapping dict
+            if unknown:
+                raise ValueError(f"Unmapped values found in {col}: {sorted(unknown)}")
+            df[col] = df[col].map(self.measxref).fillna(0).astype(int)
         return df
 
     def load_cems_period(self, input_path, year, period):

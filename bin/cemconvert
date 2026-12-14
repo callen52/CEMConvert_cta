@@ -53,7 +53,7 @@ def main():
         for poll in opts.calcpolls:
             print(f'\tTemporalizing {poll} from annual using {opts.temporalvar}')
             hourly_poll = temp.apply_temporal(annemis[annemis['poll'] == poll], mthtemp)
-            hourlymth = hourlymth.append(set_key(hourly_poll))
+            hourlymth = pd.concat([hourlymth, set_key(hourly_poll)], ignore_index=True)
         # Find units where the CEMs NOX/SO2/CO2 is 0 annually and replace with temporalized annual
         if len(zidx) > 0:
             print(f'\tTemporalizing CEMs from annual using {opts.temporalvar}')
@@ -61,16 +61,16 @@ def main():
             hourlymth.drop(zidx, inplace=True)
             unitreplace = unitreplace.join(anndef, lsuffix='_old')
             hourly_replace = temp.apply_temporal(unitreplace, mthtemp)
-            hourlymth = hourlymth.append(set_key(hourly_replace))
+            hourlymth = pd.concat([hourlymth, set_key(hourly_replace)], ignore_index=True)
         # Fill in the HOURACT variable for temporalization of other variables
         mthtemp = mthtemp.merge(annemis[eisids+orisids].drop_duplicates(), on=orisids, how='left') 
         mthtemp['poll'] = opts.temporalvar 
         #  and append that to the hourly file
-        hourlymth = hourlymth.append(set_key(mthtemp))
+        hourlymth = pd.concat([hourlymth, set_key(mthtemp)], ignore_index=True)
         hourlymth = proc_hourly_meta(hourlymth, inv.fips, inv.sccs)
         inv.write_monthly_ff10(hourlymth, opts)
         # Append the daytot from the hourly to the annual dataframe
-        annual = annual.append(hourlymth[eisids+orisids+['poll','month','daytot']])
+        annual = pd.concat([annual, hourlymth[eisids+orisids+['poll','month','daytot']]], ignore_index=True)
         write_hourly_qa(hourly, hourlymth, opts)
     inv.write_annual(annual, opts)
 
